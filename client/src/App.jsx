@@ -35,7 +35,8 @@ function App() {
         <Route path="/" element={<Navigate to="/items" replace />} />
         <Route path="/items" element={<ItemsPage />} />
         <Route path="/items/new" element={<ItemFormPage />} />
-        <Route path="/items/:id" element={<ItemDetailPage />} />
+        {/* 確認用の一時変更（確認後に元へ戻す） */}
+        <Route path="/items/:id" element={<ItemDetailPage user={{ role: 'admin' }} />} />
         <Route path="/items/:id/edit" element={<ItemFormPage />} />
         <Route path="/mypage" element={<PlaceholderPage title="マイページ" />} />
         <Route path="*" element={<NotFoundPage />} />
@@ -43,5 +44,6 @@ function App() {
     </Routes>
   );
 }
+
 
 export default App;
