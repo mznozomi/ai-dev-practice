@@ -1,5 +1,6 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
+import ItemsPage from './pages/ItemsPage.jsx';
 
 function PlaceholderPage({ title }) {
   return (
@@ -30,7 +31,7 @@ function App() {
       {/* 共通ヘッダー付きの画面 */}
       <Route element={<Layout />}>
         <Route path="/" element={<Navigate to="/items" replace />} />
-        <Route path="/items" element={<PlaceholderPage title="備品一覧" />} />
+        <Route path="/items" element={<ItemsPage />} />
         <Route path="/items/new" element={<PlaceholderPage title="備品登録" />} />
         <Route path="/items/:id" element={<PlaceholderPage title="備品詳細" />} />
         <Route path="/items/:id/edit" element={<PlaceholderPage title="備品編集" />} />
