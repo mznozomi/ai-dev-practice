@@ -92,3 +92,68 @@
 - 自分で確認したこと：子→親の削除順（`loans` → `items` → `users` → `categories`）、トランザクションとプレースホルダ（`?`）の使用、`items.status = 'lent'` の2件と `loans` の貸出中2件の整合、空 DB 作成直後でも `DELETE FROM sqlite_sequence;` が成功すること
 - 採用／修正／不採用：採用
 - 学んだこと：外部キー制約が有効な DB では子テーブルから順に削除する必要がある。日付は実行日（日本時間）基準で計算することで、何度実行しても一貫したテストデータになる
+
+
+### B-2 カテゴリ一覧API（GET /api/categories）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 2章・3章、server/index.js、server/db.js
+- プロンプト（要約）：カテゴリ一覧を `200` で返す `GET /api/categories` を実装
+- 自分で確認したこと：`server/routes/categories.js` の作成と `server/index.js` への登録、成功時 `200`、`db.prepare` 使用（外部入力なしの固定 SQL）、エラー時の `next(err)` 委譲
+- 採用／修正／不採用：採用
+- 学んだこと：外部入力を受け取らない固定 SQL でも `db.prepare` を使い、エラーは共通エラーハンドラに委譲する
+
+### B-2 備品一覧・検索API（GET /api/items）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 2章・3章、詳細設計書 4章、server/routes/items.js
+- プロンプト（要約）：`keyword` で備品名・備品コードの部分一致検索（前後空白除去・空なら条件なし・`%`/`_` は `ESCAPE`・`retired` 除外・`{ items, total }` 返却・プレースホルダ必須）を実装
+- 自分で確認したこと：インメモリ SQLite でキーワードなし・空白のみ（`retired` 除外）、`%`（`ETC-0001` のみ）、`_`（0件）、`' OR '1'='1`（0件）、前後空白付き `  PC-0001  ` を確認
+- 採用／修正／不採用：採用
+- 学んだこと：`LIKE` 検索で `%`・`_` を文字として扱うには `\` も含めてエスケープし、`ESCAPE '\'` を指定する必要がある。組み立てるのは WHERE 句の形だけで、値は必ず `?` で渡す
+
+### B-2 備品詳細API（GET /api/items/:id）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 2章・3章、詳細設計書 2章、server/routes/items.js
+- プロンプト（要約）：備品詳細を返す `GET /api/items/:id` を実装（存在しない場合は `404`、成功時は `200`）
+- 自分で確認したこと：不正な ID・存在しない ID で `404`（`指定された備品は存在しません`）、貸出中の場合は `current_loan_id`・`borrower_name`・`due_date` を `LEFT JOIN` で含めること、`password_hash` を返さないこと、`WHERE items.id = ?` を使用していること
+- 採用／修正／不採用：採用
+- 学んだこと：詳細画面でも不要な機密カラム（`password_hash`）は最初から `SELECT` に含めない
+
+### B-2 備品登録API（POST /api/items）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 2章・3章、詳細設計書 1章・2章・3章、server/routes/items.js
+- プロンプト（要約）：`code`・`name`・`category_id`・`note` のサーバー側入力チェック、詳細設計書 2章のエラー形式、重複 `code` で `409`、成功時 `201`、プレースホルダ必須で `POST /api/items` を実装
+- 自分で確認したこと：全4項目のルール・メッセージが詳細設計書 1章と一致していること、`node:sqlite` の `UNIQUE constraint failed: items.code` を検知して `409`（`この備品コードはすでに使われています`）を返すこと、共通関数 `validateItemInput` への切り出し、すべての SQL が `?` を使っていること
+- 採用／修正／不採用：採用
+- 学んだこと：重複チェックは DB の `UNIQUE` 制約違反を捕捉すると、同時リクエストでも整合性を保てる
+
+### B-2 備品更新API（PUT /api/items/:id）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 2章・3章、詳細設計書 1章・2章、server/routes/items.js
+- プロンプト（要約）：`name`・`category_id`・`note` のみ更新する `PUT /api/items/:id` を実装（入力チェック・存在しない場合 `404`・成功時 `200`）
+- 自分で確認したこと：`validateItemInput(..., { requireCode: false })` の再利用、`code` と `status` を更新しないこと、存在チェック（`404`）とプレースホルダ（`?`）の使用
+- 採用／修正／不採用：採用
+- 学んだこと：登録と更新で入力チェック関数を共有すると、ルールやメッセージの食い違いを防げる
+
+### B-2 備品廃棄API（DELETE /api/items/:id）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 2章・3章、詳細設計書 2章・3章、server/routes/items.js
+- プロンプト（要約）：`status` を `retired` に変更する `DELETE /api/items/:id` を実装（貸出中は `409`、存在しない場合は `404`、成功時は `204`）
+- 自分で確認したこと：物理削除せず `UPDATE items SET status = 'retired' WHERE id = ? AND status = 'available'` で更新すること、貸出中で `409`（`貸出中の備品は廃棄できません`）、既に廃棄済みで `409`、成功時 `204`（本文なし）
+- 採用／修正／不採用：採用
+- 学んだこと：論理削除（`retired` への状態変更）は条件付き `UPDATE` にすると状態遷移の競合を防げる
+
+### B-2 テスト準備（server/index.js・server/db.js）
+- 渡したコンテキスト：server/index.js、server/db.js
+- プロンプト（要約）：テストから読み込めるよう `app` を `export` し、直接実行時のみ `listen` するよう変更。テストで `:memory:` DB を使えるよう `DB_PATH` を参照するよう変更
+- 自分で確認したこと：`path.resolve` を使った直接実行判定（Windows・相対パス対応）、通常起動時は `server/database.db` のままでテスト時のみ `:memory:` に切り替わること
+- 採用／修正／不採用：採用
+- 学んだこと：`app.listen` を直接実行時のみに制限すると、テストコードから `app` を安全に `import` して `app.listen(0)` で起動できる
+
+### B-2 備品APIテスト（server/test/items.test.js）
+- 渡したコンテキスト：docs/B-2_テストケース一覧.md、PROJECT_RULES.md、server/index.js、server/db.js
+- プロンプト（要約）：`supertest` を使わず `app.listen(0)` + `fetch` + `:memory:` DB でテストケース一覧の全6件を実装し、不足ケースを提案
+- 自分で確認したこと：`node --test server/test/items.test.js` で 6/6 成功（No.1〜No.6）。不足ケース（`GET` の `%`/`_`/空白/`retired` 除外、`code`/`category_id`/`note` の境界・異常、`GET /:id`・`PUT`・`DELETE`・`GET /api/categories`）の提案を確認
+- 採用／修正／不採用：採用
+- 学んだこと：`process.env.DB_PATH = ':memory:'` と `SESSION_SECRET` を動的 `import` より前に設定すると、本番用 DB を汚さずに API テストを実行できる
+
+
+### B-2 重複ファイル（server/routes/routes/）の確認と削除
+- 渡したコンテキスト：`git status` の出力（`routes/routes/categories.js`・`routes/routes/items.js`）
+- プロンプト（要約）：`server/routes/routes/` 配下の2ファイルが無意味な重複か確認し、不要なら削除して動作確認する
+- 自分で確認したこと：SHA-256 ハッシュ比較で正規ファイル（`server/routes/categories.js`・`server/routes/items.js`）と完全一致していること、`git grep "routes/routes"` で参照がないことを確認。`git rm -r -f server/routes/routes` で削除後、`node --test server/test/items.test.js` が 6/6 成功し、`git status` から重複ファイルが消えたことを確認
+- 採用／修正／不採用：修正して採用（重複フォルダを削除）
+- 学んだこと：コミット前の `git status` 確認が不要ファイルの混入防止に有効。削除前は内容一致と参照有無を必ず確認してから `git rm` し、削除後にテストを再実行して安全性を確かめる
