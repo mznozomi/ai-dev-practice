@@ -1,5 +1,6 @@
 import express from 'express';
 import session from 'express-session';
+import categoriesRouter from './routes/categories.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 const sessionSecret = process.env.SESSION_SECRET;
@@ -31,6 +32,9 @@ app.use(
 app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'ok' });
 });
+
+// カテゴリ API（基本設計書 3章）
+app.use('/api/categories', categoriesRouter);
 
 // 共通エラーハンドラ（詳細設計書 2章）
 app.use((err, req, res, next) => {
