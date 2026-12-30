@@ -203,4 +203,67 @@ router.post('/', (req, res, next) => {
   }
 });
 
+// PUT /api/items/:id（基本設計書 3章・詳細設計書 1章・2章）
+router.put('/:id', (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(404).json({
+        error: {
+          code: 'NOT_FOUND',
+          message: '指定された備品は存在しません',
+        },
+      });
+    }
+
+    const existing = db.prepare('SELECT id FROM items WHERE id = ?').get(id);
+    if (!existing) {
+      return res.status(404).json({
+        error: {
+          code: 'NOT_FOUND',
+          message: '指定された備品は存在しません',
+        },
+      });
+    }
+
+    const { details, value } = validateItemInput(req.body ?? {}, { requireCode: false });
+    if (details.length > 0) {
+      return res.status(400).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: '入力内容に誤りがあります',
+          details,
+        },
+      });
+    }
+
+    db.prepare('UPDATE items SET name = ?, category_id = ?, note = ? WHERE id = ?').run(
+      value.name,
+      value.category_id,
+      value.note,
+      id
+    );
+
+    const updated = db
+      .prepare(`
+        SELECT
+          items.id,
+          items.code,
+          items.name,
+          items.category_id,
+          categories.name AS category_name,
+          items.status,
+          items.note
+        FROM items
+        JOIN categories ON items.category_id = categories.id
+        WHERE items.id = ?
+      `)
+      .get(id);
+
+    res.status(200).json(updated);
+  } catch (err) {
+    next(err);
+  }
+});
+
 export default router;
