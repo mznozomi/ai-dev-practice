@@ -48,4 +48,53 @@ router.get('/', (req, res, next) => {
   }
 });
 
+// GET /api/items/:id（基本設計書 3章・詳細設計書 2章）
+router.get('/:id', (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(404).json({
+        error: {
+          code: 'NOT_FOUND',
+          message: '指定された備品は存在しません',
+        },
+      });
+    }
+
+    const item = db
+      .prepare(`
+        SELECT
+          items.id,
+          items.code,
+          items.name,
+          items.category_id,
+          categories.name AS category_name,
+          items.status,
+          items.note,
+          loans.id AS current_loan_id,
+          users.name AS borrower_name,
+          loans.due_date AS due_date
+        FROM items
+        JOIN categories ON items.category_id = categories.id
+        LEFT JOIN loans ON loans.item_id = items.id AND loans.returned_at IS NULL
+        LEFT JOIN users ON users.id = loans.user_id
+        WHERE items.id = ?
+      `)
+      .get(id);
+
+    if (!item) {
+      return res.status(404).json({
+        error: {
+          code: 'NOT_FOUND',
+          message: '指定された備品は存在しません',
+        },
+      });
+    }
+
+    res.status(200).json(item);
+  } catch (err) {
+    next(err);
+  }
+});
+
 export default router;
