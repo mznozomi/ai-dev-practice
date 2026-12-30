@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, apiRequest } from '../api/client.js';
 
 const FALLBACK_ERROR_MESSAGE = 'エラーが発生しました。時間をおいて再度お試しください';
 
 function ItemFormPage() {
+  const { id } = useParams();
+  const isEdit = Boolean(id);
   const navigate = useNavigate();
 
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
 
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -22,20 +25,47 @@ function ItemFormPage() {
   useEffect(() => {
     let active = true;
 
-    async function loadCategories() {
+    async function loadInitialData() {
       setLoading(true);
+      setNotFound(false);
       setErrorMessage('');
+      setFieldErrors({});
+      setCode('');
+      setName('');
+      setCategoryId('');
+      setNote('');
 
       try {
-        const data = await apiRequest('/api/categories');
-        if (active) {
-          setCategories(Array.isArray(data) ? data : []);
+        if (isEdit) {
+          const [categoriesData, itemData] = await Promise.all([
+            apiRequest('/api/categories'),
+            apiRequest(`/api/items/${encodeURIComponent(id)}`),
+          ]);
+          if (!active) return;
+
+          setCategories(Array.isArray(categoriesData) ? categoriesData : []);
+          setCode(itemData?.code || '');
+          setName(itemData?.name || '');
+          setCategoryId(
+            itemData?.category_id !== undefined && itemData?.category_id !== null
+              ? String(itemData.category_id)
+              : ''
+          );
+          setNote(itemData?.note || '');
+        } else {
+          const categoriesData = await apiRequest('/api/categories');
+          if (!active) return;
+          setCategories(Array.isArray(categoriesData) ? categoriesData : []);
         }
       } catch (err) {
         if (!active) return;
         if (err instanceof ApiError) {
           if (err.status === 401) {
             navigate('/login');
+            return;
+          }
+          if (err.status === 404) {
+            setNotFound(true);
             return;
           }
           if (err.status === 403 || err.status === 409) {
@@ -51,11 +81,11 @@ function ItemFormPage() {
       }
     }
 
-    loadCategories();
+    loadInitialData();
     return () => {
       active = false;
     };
-  }, [navigate]);
+  }, [id, isEdit, navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -66,25 +96,37 @@ function ItemFormPage() {
     setFieldErrors({});
 
     try {
-      const created = await apiRequest('/api/items', {
-        method: 'POST',
-        body: {
-          code,
-          name,
-          category_id: categoryId === '' ? '' : Number(categoryId),
-          note,
-        },
-      });
+      const payload = {
+        name,
+        category_id: categoryId === '' ? '' : Number(categoryId),
+        note,
+      };
 
-      if (created?.id) {
-        navigate(`/items/${created.id}`);
+      if (isEdit) {
+        await apiRequest(`/api/items/${encodeURIComponent(id)}`, {
+          method: 'PUT',
+          body: payload,
+        });
+        navigate(`/items/${encodeURIComponent(id)}`);
       } else {
-        navigate('/items');
+        const created = await apiRequest('/api/items', {
+          method: 'POST',
+          body: { code, ...payload },
+        });
+        if (created?.id) {
+          navigate(`/items/${created.id}`);
+        } else {
+          navigate('/items');
+        }
       }
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 401) {
           navigate('/login');
+          return;
+        }
+        if (err.status === 404) {
+          setNotFound(true);
           return;
         }
         if (err.status === 400) {
@@ -111,18 +153,32 @@ function ItemFormPage() {
     }
   };
 
+  const title = isEdit ? '備品編集' : '備品登録';
+
   if (loading) {
     return (
       <section>
-        <h2>備品登録</h2>
+        <h2>{title}</h2>
         <p>読み込み中...</p>
+      </section>
+    );
+  }
+
+  if (notFound) {
+    return (
+      <section>
+        <h2>{title}</h2>
+        <p>指定された備品は存在しません</p>
+        <p>
+          <Link to="/items">備品一覧へ戻る</Link>
+        </p>
       </section>
     );
   }
 
   return (
     <section style={{ maxWidth: '560px' }}>
-      <h2>備品登録</h2>
+      <h2>{title}</h2>
 
       {errorMessage && (
         <div
@@ -142,7 +198,7 @@ function ItemFormPage() {
       <form onSubmit={handleSubmit} noValidate>
         <div style={{ marginBottom: '16px' }}>
           <label htmlFor="item-code" style={{ display: 'block', fontWeight: 'bold', marginBottom: '4px' }}>
-            備品コード（必須）
+            備品コード{isEdit ? '（変更不可）' : '（必須）'}
           </label>
           <input
             id="item-code"
@@ -150,7 +206,13 @@ function ItemFormPage() {
             value={code}
             onChange={(e) => setCode(e.target.value)}
             placeholder="例：PC-0001"
-            style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }}
+            disabled={isEdit}
+            style={{
+              width: '100%',
+              padding: '8px',
+              boxSizing: 'border-box',
+              backgroundColor: isEdit ? '#f5f5f5' : '#fff',
+            }}
           />
           {fieldErrors.code && (
             <p style={{ color: '#c62828', margin: '4px 0 0 0', fontSize: '14px' }}>
@@ -190,7 +252,7 @@ function ItemFormPage() {
           >
             <option value="">選択してください</option>
             {categories.map((category) => (
-              <option key={category.id} value={category.id}>
+              <option key={category.id} value={String(category.id)}>
                 {category.name}
               </option>
             ))}
@@ -222,9 +284,11 @@ function ItemFormPage() {
 
         <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
           <button type="submit" disabled={submitting}>
-            {submitting ? '登録中...' : '登録する'}
+            {submitting ? (isEdit ? '更新中...' : '登録中...') : isEdit ? '更新する' : '登録する'}
           </button>
-          <Link to="/items">備品一覧へ戻る</Link>
+          <Link to={isEdit ? `/items/${encodeURIComponent(id)}` : '/items'}>
+            {isEdit ? '備品詳細へ戻る' : '備品一覧へ戻る'}
+          </Link>
         </div>
       </form>
     </section>
