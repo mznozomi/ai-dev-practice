@@ -157,3 +157,32 @@
 - 自分で確認したこと：SHA-256 ハッシュ比較で正規ファイル（`server/routes/categories.js`・`server/routes/items.js`）と完全一致していること、`git grep "routes/routes"` で参照がないことを確認。`git rm -r -f server/routes/routes` で削除後、`node --test server/test/items.test.js` が 6/6 成功し、`git status` から重複ファイルが消えたことを確認
 - 採用／修正／不採用：修正して採用（重複フォルダを削除）
 - 学んだこと：コミット前の `git status` 確認が不要ファイルの混入防止に有効。削除前は内容一致と参照有無を必ず確認してから `git rm` し、削除後にテストを再実行して安全性を確かめる
+
+
+### B-3 備品一覧画面（client/src/pages/ItemsPage.jsx）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 3章・4章、詳細設計書 2章・4章、client/src/api/client.js、client/src/App.jsx
+- プロンプト（要約）：キーワード検索フォーム（検索・クリアボタン）つきの備品一覧画面を `client/src/pages/ItemsPage.jsx` に実装し、`client/src/App.jsx` の `/items` に接続する
+- 自分で確認したこと：`GET /api/items?keyword=...` に `encodeURIComponent(searchKeyword.trim())` で問い合わせること、一覧テーブル・件数（`total`）・状態ラベル（貸出可／貸出中／廃棄）・詳細画面（`/items/:id`）へのリンクを表示すること、`loading`（`読み込み中...`）・該当なし（`該当する備品がありません。`）・`401`（`/login` 遷移）・`400`（`fieldErrors`）・`403`/`409`（`errorMessage`）・通信エラーや `500` 時の汎用エラー表示が実装されていること
+- 採用／修正／不採用：採用
+- 学んだこと：正常時だけでなく、`loading`・該当なし・各 HTTP エラー・通信エラーの状態を分けて描画すると、API 失敗時にも画面が真っ白になるのを防げる
+
+### B-3 備品詳細画面（client/src/pages/ItemDetailPage.jsx）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 3章・4章、詳細設計書 2章、client/src/api/client.js、client/src/App.jsx
+- プロンプト（要約）：備品詳細・廃棄確認ダイアログつきの `client/src/pages/ItemDetailPage.jsx` を実装し、`client/src/App.jsx` の `/items/:id` に接続する
+- 自分で確認したこと：`GET /api/items/:id` で詳細を表示し、貸出中（`status === 'lent'`）のときだけ借りている社員・返却予定日を表示すること、管理者かつ非廃棄時に編集リンク（`/items/:id/edit`）と廃棄ボタンを表示すること、廃棄は `window.confirm` で確認し `DELETE /api/items/:id` 成功後に `/items` へ遷移すること、`404` 時に `指定された備品は存在しません` と一覧への戻りリンクを表示すること、`submitting` で二重送信を防いでいること
+- 採用／修正／不採用：採用
+- 学んだこと：削除・廃棄などの操作は確認ダイアログと送信中フラグを組み合わせることで、誤操作や二重リクエストを防げる
+
+### B-3 備品登録画面（client/src/pages/ItemFormPage.jsx）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 3章・4章、詳細設計書 1章・2章、client/src/api/client.js、client/src/App.jsx
+- プロンプト（要約）：カテゴリ一覧を取得して `POST /api/items` で備品を登録する `client/src/pages/ItemFormPage.jsx` を実装し、`client/src/App.jsx` の `/items/new` に接続する
+- 自分で確認したこと：`App.jsx` で `/items/new` が `/items/:id` より前に定義されていること、初期表示で `GET /api/categories` を取得すること、`noValidate` を指定して `400` 応答の `details` を `fieldErrors` に反映し各項目の下にエラーを表示すること、エラー時に入力用 state（`code`・`name`・`categoryId`・`note`）をクリアせず値を保持すること、`409`・`403`・通信エラー時の表示と `401` 時の `/login` 遷移、登録成功時に詳細画面（`/items/${created.id}`）へ遷移すること
+- 採用／修正／不採用：採用
+- 学んだこと：バリデーションエラー時に入力用 state を書き換えず `fieldErrors` のみ更新することで、他の項目の入力値を消さずにエラーメッセージを出せる
+
+### B-3 備品編集画面（client/src/pages/ItemFormPage.jsx）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 3章・4章、詳細設計書 1章・2章、client/src/pages/ItemFormPage.jsx、client/src/App.jsx
+- プロンプト（要約）：既存の `ItemFormPage.jsx` を再利用して備品編集に対応させ、`client/src/App.jsx` の `/items/:id/edit` に接続する
+- 自分で確認したこと：`useParams()` の `id` 有無（`isEdit`）で登録・編集を切り替え、`Promise.all` で `GET /api/categories` と `GET /api/items/:id` を並列取得して初期値を設定すること、`code` 入力欄を `disabled={isEdit}` で変更不可にし、`PUT /api/items/:id` では `name`・`category_id`・`note` のみ送信すること、`404` 時の表示と成功時の `/items/${id}` 遷移、`400`・`403`・`409`・通信エラー時の表示が揃っていること
+- 採用／修正／不採用：採用
+- 学んだこと：登録と編集でフォームコンポーネントを共用すると、入力項目やエラー表示の実装を二重管理せずに済む。初期データの並列取得には `Promise.all` を使い、アンマウント後の state 更新は `active` フラグで防ぐ
