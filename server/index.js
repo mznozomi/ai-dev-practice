@@ -1,5 +1,9 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import session from 'express-session';
+import categoriesRouter from './routes/categories.js';
+import itemsRouter from './routes/items.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 const sessionSecret = process.env.SESSION_SECRET;
@@ -32,6 +36,12 @@ app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 
+// カテゴリ API（基本設計書 3章）
+app.use('/api/categories', categoriesRouter);
+
+// 備品 API（基本設計書 3章）
+app.use('/api/items', itemsRouter);
+
 // 共通エラーハンドラ（詳細設計書 2章）
 app.use((err, req, res, next) => {
   console.error('サーバーエラー:', err);
@@ -43,6 +53,14 @@ app.use((err, req, res, next) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`サーバーが起動しました: http://localhost:${PORT}`);
-});
+export default app;
+
+const isMain =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isMain) {
+  app.listen(PORT, () => {
+    console.log(`サーバーが起動しました: http://localhost:${PORT}`);
+  });
+}

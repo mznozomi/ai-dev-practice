@@ -1,0 +1,12 @@
+* [33mff68781[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mfeature/b2-items-api[m[33m)[m B-2: 備品API（categories・items一覧・詳細・登録・更新）を実装
+* [33m7102b60[m B-2: テストケース一覧を作成
+*   [33mab85bf1[m[33m ([m[1;31morigin/main[m[33m, [m[1;32mmain[m[33m)[m Merge pull request #2 from mznozomi/feature/b1-tables-and-seed
+[32m|[m[33m\[m  
+[32m|[m * [33m661bd12[m[33m ([m[1;31morigin/feature/b1-tables-and-seed[m[33m, [m[1;32mfeature/b1-tables-and-seed[m[33m)[m B-1: テーブル定義とサンプルデータ投入を追加
+[32m|[m[32m/[m  
+*   [33m590d3c2[m Merge pull request #1 from mznozomi/feature/a1-foundation
+[34m|[m[35m\[m  
+[34m|[m * [33m0a8ec2b[m[33m ([m[1;31morigin/feature/a1-foundation[m[33m, [m[1;32mfeature/a1-foundation[m[33m)[m A-1: フロント・バックの土台を作成
+[34m|[m[34m/[m  
+* [33m9fa435a[m A-1: .gitignore を追加
+* [33mfe132f9[m A-1: リポジトリ初期化と PROJECT_RULES.md 作成
