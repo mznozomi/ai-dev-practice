@@ -9,7 +9,7 @@
 
 ### A-1 設計書・ルール確認（DB アクセス・bcrypt の可否）
 - 渡したコンテキスト：PROJECT_RULES.md、docs/design 配下の設計書一式
-- プロンプト（要約）：「このプロジェクトで DB にアクセスするには？」「パスワードのハッシュ化に bcrypt を使ってもいい？」を平易な言葉で確認
+- プロンプト（要約）：「このプロジェクトで DB にアクセスするには？」「パスワードのハッシュ化に bcrypt を使ってもいい？」を確認
 - 自分で確認したこと：DB は `server/db.js` が export する `db`（`node:sqlite`）を使うこと、`bcrypt` は禁止で `node:crypto` の `scrypt` を使うこと
 - 採用／修正／不採用：採用
 - 学んだこと：指定外の npm パッケージ（`bcrypt` など）は使わず、Node.js 標準機能で実装する
@@ -69,3 +69,26 @@
 - 自分で確認したこと：ブランチを切り、`main` を土台作成前のコミットに戻し、PR 本文にセルフレビューチェックリストを貼る手順
 - 採用／修正／不採用：採用
 - 学んだこと：実装を始める前に作業ブランチを切る。`git reset --hard` の前には必ず `git log --oneline` でコミットハッシュを確認する
+
+
+### B-1 server/db.js テーブル定義追加
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 2章、server/db.js
+- プロンプト（要約）：`categories`・`items`・`users`・`loans` の4テーブル分の `CREATE TABLE IF NOT EXISTS` を `db.exec` で追加。初回出力で `items.category_id`・`loans.item_id`・`loans.user_id` の書き方が設計書の見え方と異なったため、テーブル定義を提示して修正を依頼
+- 自分で確認したこと：全4テーブルのカラム・型・制約（`NOT NULL`・`UNIQUE`・`DEFAULT`・`CHECK`・`REFERENCES`）を基本設計書 2章と照合。インメモリ DB にて `PRAGMA foreign_key_list` と外部キー違反時の拒否（`FOREIGN KEY constraint failed`）を確認
+- 採用／修正／不採用：修正して採用（テーブル制約 `FOREIGN KEY (...) REFERENCES ...` からカラム制約 `REFERENCES ...` に変更）
+- 学んだこと：SQLite では `REFERENCES`（カラム制約）と `FOREIGN KEY (...) REFERENCES ...`（テーブル制約）の動作は同じで、外部キーの確認は `PRAGMA table_info` ではなく `PRAGMA foreign_key_list` で行う。既存 `database.db` がある場合、`CREATE TABLE IF NOT EXISTS` では保存済みの定義文自体は書き換わらない
+
+### B-1 外部キー指定方法（FOREIGN KEY と REFERENCES）の確認
+- 渡したコンテキスト：server/db.js
+- プロンプト（要約）：`FOREIGN KEY` で指定する場合と `REFERENCES` で指定する場合の違いを平易な言葉で確認
+- 自分で確認したこと：どちらも本体は `REFERENCES` で SQLite の動作は同じこと、どちらの書き方でも `PRAGMA foreign_keys = ON` が必要なこと
+- 採用／修正／不採用：採用（理解確認）
+- 学んだこと：1列だけの外部キーはどちらの書き方でも動作は同じだが、複数列をまとめた複合外部キーは `FOREIGN KEY (...) REFERENCES ...` でしか書けない
+- そのため、この記載のままでよいと判断
+
+### B-1 server/seed.js 作成
+- 渡したコンテキスト：PROJECT_RULES.md、サンプルデータ・結合テスト・書式.txt 1章、server/db.js
+- プロンプト（要約）：実行のたびに全削除＋`DELETE FROM sqlite_sequence;` で入れ直す `server/seed.js` を作成（`categories` 4件、`items` 8件・`lent` 2件・`retired` 1件・`%` 含む1件・`PC-0001` 含む、`users` 管理者1名・一般2名・`password_hash` は仮 `"dummy"`、`loans` 貸出中2件・返却済1件、日付は実行日基準）
+- 自分で確認したこと：子→親の削除順（`loans` → `items` → `users` → `categories`）、トランザクションとプレースホルダ（`?`）の使用、`items.status = 'lent'` の2件と `loans` の貸出中2件の整合、空 DB 作成直後でも `DELETE FROM sqlite_sequence;` が成功すること
+- 採用／修正／不採用：採用
+- 学んだこと：外部キー制約が有効な DB では子テーブルから順に削除する必要がある。日付は実行日（日本時間）基準で計算することで、何度実行しても一貫したテストデータになる
