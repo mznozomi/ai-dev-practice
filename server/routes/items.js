@@ -266,4 +266,64 @@ router.put('/:id', (req, res, next) => {
   }
 });
 
+// DELETE /api/items/:id（基本設計書 3章・詳細設計書 2章・3章）
+router.delete('/:id', (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(404).json({
+        error: {
+          code: 'NOT_FOUND',
+          message: '指定された備品は存在しません',
+        },
+      });
+    }
+
+    const existing = db.prepare('SELECT id, status FROM items WHERE id = ?').get(id);
+    if (!existing) {
+      return res.status(404).json({
+        error: {
+          code: 'NOT_FOUND',
+          message: '指定された備品は存在しません',
+        },
+      });
+    }
+
+    if (existing.status === 'lent') {
+      return res.status(409).json({
+        error: {
+          code: 'CONFLICT',
+          message: '貸出中の備品は廃棄できません',
+        },
+      });
+    }
+
+    if (existing.status === 'retired') {
+      return res.status(409).json({
+        error: {
+          code: 'CONFLICT',
+          message: 'この備品はすでに廃棄されています',
+        },
+      });
+    }
+
+    const result = db
+      .prepare("UPDATE items SET status = 'retired' WHERE id = ? AND status = 'available'")
+      .run(id);
+
+    if (result.changes === 0) {
+      return res.status(409).json({
+        error: {
+          code: 'CONFLICT',
+          message: 'この備品は廃棄できません',
+        },
+      });
+    }
+
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+});
+
 export default router;
