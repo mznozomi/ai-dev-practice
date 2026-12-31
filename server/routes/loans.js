@@ -188,4 +188,79 @@ router.post('/', (req, res, next) => {
   }
 });
 
+// POST /api/loans/:id/return（基本設計書 3章・詳細設計書 2章・3章）
+router.post('/:id/return', (req, res, next) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(404).json({
+      error: {
+        code: 'NOT_FOUND',
+        message: '指定された貸出は存在しません',
+      },
+    });
+  }
+
+  let inTransaction = false;
+  try {
+    const loan = db
+      .prepare('SELECT id, item_id, returned_at FROM loans WHERE id = ?')
+      .get(id);
+    if (!loan) {
+      return res.status(404).json({
+        error: {
+          code: 'NOT_FOUND',
+          message: '指定された貸出は存在しません',
+        },
+      });
+    }
+    if (loan.returned_at !== null) {
+      return res.status(409).json({
+        error: {
+          code: 'CONFLICT',
+          message: 'この貸出はすでに返却されています',
+        },
+      });
+    }
+
+    const returnedAt = formatJstDateTime(Date.now());
+
+    db.exec('BEGIN');
+    inTransaction = true;
+
+    const updateLoanResult = db
+      .prepare('UPDATE loans SET returned_at = ? WHERE id = ? AND returned_at IS NULL')
+      .run(returnedAt, id);
+    if (updateLoanResult.changes === 0) {
+      db.exec('ROLLBACK');
+      inTransaction = false;
+      return res.status(409).json({
+        error: {
+          code: 'CONFLICT',
+          message: 'この貸出はすでに返却されています',
+        },
+      });
+    }
+
+    db.prepare("UPDATE items SET status = 'available' WHERE id = ?").run(loan.item_id);
+
+    db.exec('COMMIT');
+    inTransaction = false;
+
+    const updated = db
+      .prepare('SELECT id, item_id, user_id, lent_at, due_date, returned_at FROM loans WHERE id = ?')
+      .get(id);
+
+    res.status(200).json(updated);
+  } catch (err) {
+    if (inTransaction) {
+      try {
+        db.exec('ROLLBACK');
+      } catch (rollbackErr) {
+        console.error('ロールバックに失敗しました:', rollbackErr);
+      }
+    }
+    next(err);
+  }
+});
+
 export default router;
