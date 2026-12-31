@@ -6,6 +6,8 @@ import categoriesRouter from './routes/categories.js';
 import itemsRouter from './routes/items.js';
 import usersRouter from './routes/users.js';
 import loansRouter from './routes/loans.js';
+import authRouter from './routes/auth.js';
+import meRouter from './routes/me.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 const sessionSecret = process.env.SESSION_SECRET;
@@ -38,6 +40,9 @@ app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 
+// 認証 API（基本設計書 3章）
+app.use('/api/auth', authRouter);
+
 // カテゴリ API（基本設計書 3章）
 app.use('/api/categories', categoriesRouter);
 
@@ -49,6 +54,9 @@ app.use('/api/users', usersRouter);
 
 // 貸出 API（基本設計書 3章）
 app.use('/api/loans', loansRouter);
+
+// ログイン中社員 API（基本設計書 3章）
+app.use('/api/me', meRouter);
 
 // 共通エラーハンドラ（詳細設計書 2章）
 app.use((err, req, res, next) => {

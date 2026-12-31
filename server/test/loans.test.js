@@ -13,6 +13,11 @@ function formatJstDate(offsetDays = 0) {
 let server;
 let baseUrl;
 let db;
+let adminPasswordHash;
+let adminCookie;
+
+const ADMIN_EMAIL = 'admin@example.com';
+const ADMIN_PASSWORD = 'test-admin-password';
 
 // 各テスト前にインメモリ DB を初期化する
 function resetDatabase() {
@@ -42,12 +47,28 @@ function resetDatabase() {
   );
   insertUser.run('佐藤 花子', 'sato@example.com', '営業部', 'user', 'dummy');
   insertUser.run('鈴木 一郎', 'suzuki@example.com', '開発部', 'user', 'dummy');
+  insertUser.run('山田 太郎', ADMIN_EMAIL, '総務部', 'admin', adminPasswordHash);
+}
+
+async function loginAsAdmin() {
+  const res = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+  });
+  assert.equal(res.status, 200);
+  const setCookie = res.headers.get('set-cookie');
+  assert.ok(setCookie, 'Set-Cookie が返ること');
+  return setCookie.split(';')[0];
 }
 
 async function postLoan(body) {
   return fetch(`${baseUrl}/api/loans`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Cookie: adminCookie,
+    },
     body: JSON.stringify(body),
   });
 }
@@ -55,6 +76,9 @@ async function postLoan(body) {
 async function postReturn(loanId) {
   return fetch(`${baseUrl}/api/loans/${loanId}/return`, {
     method: 'POST',
+    headers: {
+      Cookie: adminCookie,
+    },
   });
 }
 
@@ -63,6 +87,9 @@ describe('C-1 貸出・返却 API（loans.test.js）', () => {
     // import より前に環境変数を設定して、:memory: DB とテスト用シークレットを使わせる
     process.env.DB_PATH = ':memory:';
     process.env.SESSION_SECRET = 'test-session-secret';
+
+    const { hashPassword } = await import('../utils/password.js');
+    adminPasswordHash = await hashPassword(ADMIN_PASSWORD);
 
     const dbModule = await import('../db.js');
     db = dbModule.default;
@@ -81,8 +108,9 @@ describe('C-1 貸出・返却 API（loans.test.js）', () => {
     db.close();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     resetDatabase();
+    adminCookie = await loginAsAdmin();
   });
 
   // No.1 POST /api/loans 正常系：正常な貸出

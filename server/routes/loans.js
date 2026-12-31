@@ -1,5 +1,6 @@
 import express from 'express';
 import db from '../db.js';
+import { requireLogin, requireAdmin } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -86,7 +87,7 @@ function validateLoanInput(body, nowMs) {
 }
 
 // POST /api/loans（基本設計書 3章・詳細設計書 1章・2章・3章）
-router.post('/', (req, res, next) => {
+router.post('/', requireLogin, requireAdmin, (req, res, next) => {
   const nowMs = Date.now();
   const { details, value } = validateLoanInput(req.body ?? {}, nowMs);
   if (details.length > 0) {
@@ -189,7 +190,7 @@ router.post('/', (req, res, next) => {
 });
 
 // POST /api/loans/:id/return（基本設計書 3章・詳細設計書 2章・3章）
-router.post('/:id/return', (req, res, next) => {
+router.post('/:id/return', requireLogin, requireAdmin, (req, res, next) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
     return res.status(404).json({

@@ -1,5 +1,6 @@
 import express from 'express';
 import db from '../db.js';
+import { requireLogin, requireAdmin } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -67,7 +68,7 @@ function escapeLike(value) {
 }
 
 // GET /api/items（基本設計書 3章・詳細設計書 4章）
-router.get('/', (req, res, next) => {
+router.get('/', requireLogin, (req, res, next) => {
   try {
     const keyword = typeof req.query.keyword === 'string' ? req.query.keyword.trim() : '';
 
@@ -107,7 +108,7 @@ router.get('/', (req, res, next) => {
 });
 
 // GET /api/items/:id（基本設計書 3章・詳細設計書 2章）
-router.get('/:id', (req, res, next) => {
+router.get('/:id', requireLogin, (req, res, next) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
@@ -156,7 +157,7 @@ router.get('/:id', (req, res, next) => {
 });
 
 // POST /api/items（基本設計書 3章・詳細設計書 1章・2章・3章）
-router.post('/', (req, res, next) => {
+router.post('/', requireLogin, requireAdmin, (req, res, next) => {
   try {
     const { details, value } = validateItemInput(req.body ?? {}, { requireCode: true });
     if (details.length > 0) {
@@ -204,7 +205,7 @@ router.post('/', (req, res, next) => {
 });
 
 // PUT /api/items/:id（基本設計書 3章・詳細設計書 1章・2章）
-router.put('/:id', (req, res, next) => {
+router.put('/:id', requireLogin, requireAdmin, (req, res, next) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
@@ -267,7 +268,7 @@ router.put('/:id', (req, res, next) => {
 });
 
 // DELETE /api/items/:id（基本設計書 3章・詳細設計書 2章・3章）
-router.delete('/:id', (req, res, next) => {
+router.delete('/:id', requireLogin, requireAdmin, (req, res, next) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
