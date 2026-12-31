@@ -416,4 +416,48 @@ describe('B-2 備品 API（items.test.js）', () => {
     assert.equal(data.items[0].code, 'PC-0205');
     assert.equal(data.items[0].location, '別館4F 保管室99');
   });
+
+  // BR-01 検索で「100%」の % をワイルドカードではなく文字として扱う回帰テスト
+  it('BR-01 GET /api/items: keyword=100% で 100% を含む備品だけが返り、100 のみの備品は返らない', async () => {
+    const withPercentRes = await fetch(`${baseUrl}/api/items`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: adminCookie,
+      },
+      body: JSON.stringify({
+        code: 'ETC-0201',
+        name: '延長コード 100%銅線（テスト用）',
+        category_id: 2,
+      }),
+    });
+    assert.equal(withPercentRes.status, 201);
+
+    const withoutPercentRes = await fetch(`${baseUrl}/api/items`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: adminCookie,
+      },
+      body: JSON.stringify({
+        code: 'CBL-0202',
+        name: 'HDMIケーブル 100cm',
+        category_id: 2,
+      }),
+    });
+    assert.equal(withoutPercentRes.status, 201);
+
+    const searchRes = await fetch(
+      `${baseUrl}/api/items?keyword=${encodeURIComponent('100%')}`,
+      { headers: { Cookie: adminCookie } }
+    );
+    assert.equal(searchRes.status, 200);
+    const data = await searchRes.json();
+
+    // 初期データの ETC-0001（延長コード 100%銅線）と登録した ETC-0201 の2件のみ返る
+    assert.equal(data.total, 2);
+    assert.ok(data.items.some((item) => item.code === 'ETC-0201'));
+    assert.equal(data.items.some((item) => item.code === 'CBL-0202'), false);
+    assert.ok(data.items.every((item) => item.name.includes('100%')));
+  });
 });
