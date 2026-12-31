@@ -12,6 +12,9 @@ const LOGIN_ERROR_RESPONSE = {
   },
 };
 
+// ユーザー不在時にも同等の照合コストをかけて応答時間差を抑えるためのダミーハッシュ
+const DUMMY_PASSWORD_HASH = `scrypt$${'0'.repeat(32)}$${'0'.repeat(128)}`;
+
 // POST /api/auth/login（基本設計書 3章・詳細設計書 2章・5章）
 router.post('/login', async (req, res, next) => {
   try {
@@ -28,12 +31,9 @@ router.post('/login', async (req, res, next) => {
       )
       .get(email);
 
-    if (!user) {
-      return res.status(401).json(LOGIN_ERROR_RESPONSE);
-    }
-
-    const isMatch = await verifyPassword(password, user.password_hash);
-    if (!isMatch) {
+    const storedHash = user ? user.password_hash : DUMMY_PASSWORD_HASH;
+    const isMatch = await verifyPassword(password, storedHash);
+    if (!user || !isMatch) {
       return res.status(401).json(LOGIN_ERROR_RESPONSE);
     }
 
