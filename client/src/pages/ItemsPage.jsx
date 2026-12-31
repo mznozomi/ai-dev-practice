@@ -103,7 +103,7 @@ function ItemsPage() {
             type="text"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
-            placeholder="備品名・備品コードで検索"
+            placeholder="備品名・備品コード・保管場所で検索"
             aria-label="検索キーワード"
             style={{ padding: '6px 10px', minWidth: '240px' }}
           />
@@ -133,6 +133,7 @@ function ItemsPage() {
                 <th style={{ padding: '8px' }}>備品名</th>
                 <th style={{ padding: '8px' }}>カテゴリ</th>
                 <th style={{ padding: '8px' }}>状態</th>
+                <th style={{ padding: '8px' }}>保管場所</th>
                 <th style={{ padding: '8px' }}>備考</th>
               </tr>
             </thead>
@@ -145,6 +146,7 @@ function ItemsPage() {
                   </td>
                   <td style={{ padding: '8px' }}>{item.category_name}</td>
                   <td style={{ padding: '8px' }}>{STATUS_LABELS[item.status] || item.status}</td>
+                  <td style={{ padding: '8px' }}>{item.location || ''}</td>
                   <td style={{ padding: '8px' }}>{item.note || ''}</td>
                 </tr>
               ))}

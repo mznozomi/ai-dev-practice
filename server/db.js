@@ -20,6 +20,7 @@ db.exec(`
     name TEXT NOT NULL,
     category_id INTEGER NOT NULL REFERENCES categories(id),
     status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available','lent','retired')),
+    location TEXT,
     note TEXT
   );
 
@@ -41,5 +42,11 @@ db.exec(`
     returned_at TEXT
   );
 `);
+
+// 既存 DB マイグレーション：items テーブルに location カラムがなければ追加する（CR-01）
+const itemColumns = db.prepare('PRAGMA table_info(items)').all();
+if (!itemColumns.some((col) => col.name === 'location')) {
+  db.exec('ALTER TABLE items ADD COLUMN location TEXT');
+}
 
 export default db;

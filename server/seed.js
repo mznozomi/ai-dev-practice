@@ -21,17 +21,17 @@ const categories = ['ノートPC', 'モニター', 'プロジェクター', 'そ
 
 const items = [
   // カテゴリ1：ノートPC
-  { code: 'PC-0001', name: 'ノートPC A（14インチ）', category_id: 1, status: 'lent', note: '会議・外出用' },
-  { code: 'PC-0002', name: 'ノートPC B（16インチ）', category_id: 1, status: 'available', note: '開発用' },
+  { code: 'PC-0001', name: 'ノートPC A（14インチ）', category_id: 1, status: 'lent', location: '本社3F キャビネットA', note: '会議・外出用' },
+  { code: 'PC-0002', name: 'ノートPC B（16インチ）', category_id: 1, status: 'available', location: '本社3F キャビネットB', note: '開発用' },
   // カテゴリ2：モニター
-  { code: 'MON-0001', name: '27インチ 4Kモニター', category_id: 2, status: 'lent', note: 'USB-C対応' },
-  { code: 'MON-0002', name: '24インチ フルHDモニター', category_id: 2, status: 'available', note: 'HDMIケーブル付属' },
+  { code: 'MON-0001', name: '27インチ 4Kモニター', category_id: 2, status: 'lent', location: '本社2F 執務室', note: 'USB-C対応' },
+  { code: 'MON-0002', name: '24インチ フルHDモニター', category_id: 2, status: 'available', location: '本社2F 倉庫棚1', note: 'HDMIケーブル付属' },
   // カテゴリ3：プロジェクター
-  { code: 'PRJ-0001', name: '会議室プロジェクター', category_id: 3, status: 'available', note: 'リモコン付き' },
-  { code: 'PRJ-0002', name: '旧型プロジェクター', category_id: 3, status: 'retired', note: '故障のため廃棄' },
+  { code: 'PRJ-0001', name: '会議室プロジェクター', category_id: 3, status: 'available', location: '第1会議室', note: 'リモコン付き' },
+  { code: 'PRJ-0002', name: '旧型プロジェクター', category_id: 3, status: 'retired', location: null, note: '故障のため廃棄' },
   // カテゴリ4：その他
-  { code: 'ETC-0001', name: '延長コード 100%銅線', category_id: 4, status: 'available', note: '3m・6口' },
-  { code: 'ETC-0002', name: 'Webカメラ', category_id: 4, status: 'available', note: 'マイク内蔵' },
+  { code: 'ETC-0001', name: '延長コード 100%銅線', category_id: 4, status: 'available', location: '本社3F 備品庫', note: '3m・6口' },
+  { code: 'ETC-0002', name: 'Webカメラ', category_id: 4, status: 'available', location: null, note: 'マイク内蔵' },
 ];
 
 const initialPassword = process.env.SEED_INITIAL_PASSWORD;
@@ -96,10 +96,10 @@ try {
   }
 
   const insertItem = db.prepare(
-    'INSERT INTO items (code, name, category_id, status, note) VALUES (?, ?, ?, ?, ?)'
+    'INSERT INTO items (code, name, category_id, status, location, note) VALUES (?, ?, ?, ?, ?, ?)'
   );
   for (const item of items) {
-    insertItem.run(item.code, item.name, item.category_id, item.status, item.note);
+    insertItem.run(item.code, item.name, item.category_id, item.status, item.location, item.note);
   }
 
   const insertUser = db.prepare(

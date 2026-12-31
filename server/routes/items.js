@@ -12,6 +12,7 @@ function validateItemInput(body, { requireCode = true } = {}) {
   const rawCode = body?.code;
   const rawName = body?.name;
   const rawCategoryId = body?.category_id;
+  const rawLocation = body?.location;
   const rawNote = body?.note;
 
   const code = typeof rawCode === 'string' ? rawCode.trim() : '';
@@ -47,6 +48,18 @@ function validateItemInput(body, { requireCode = true } = {}) {
     });
   }
 
+  let location = null;
+  if (rawLocation !== undefined && rawLocation !== null) {
+    if (typeof rawLocation !== 'string' || rawLocation.length > 50) {
+      details.push({
+        field: 'location',
+        message: '保管場所は50文字以内で入力してください',
+      });
+    } else if (rawLocation !== '') {
+      location = rawLocation;
+    }
+  }
+
   let note = null;
   if (rawNote !== undefined && rawNote !== null) {
     if (typeof rawNote !== 'string' || rawNote.length > 200) {
@@ -59,7 +72,7 @@ function validateItemInput(body, { requireCode = true } = {}) {
     }
   }
 
-  return { details, value: { code, name, category_id: categoryId, note } };
+  return { details, value: { code, name, category_id: categoryId, location, note } };
 }
 
 // LIKE 検索で %・_・\ をワイルドカードではなく文字として扱うためのエスケープ
@@ -81,6 +94,7 @@ router.get('/', requireLogin, (req, res, next) => {
         items.category_id,
         categories.name AS category_name,
         items.status,
+        items.location,
         items.note
       FROM items
       JOIN categories ON items.category_id = categories.id
@@ -91,8 +105,8 @@ router.get('/', requireLogin, (req, res, next) => {
     // キーワードがある場合のみ WHERE 句の形を追加し、値は必ずプレースホルダで渡す
     if (keyword !== '') {
       const pattern = `%${escapeLike(keyword)}%`;
-      sql += ` AND (items.name LIKE ? ESCAPE '\\' OR items.code LIKE ? ESCAPE '\\')`;
-      params.push(pattern, pattern);
+      sql += ` AND (items.name LIKE ? ESCAPE '\\' OR items.code LIKE ? ESCAPE '\\' OR items.location LIKE ? ESCAPE '\\')`;
+      params.push(pattern, pattern, pattern);
     }
 
     sql += ' ORDER BY items.id ASC';
@@ -129,6 +143,7 @@ router.get('/:id', requireLogin, (req, res, next) => {
           items.category_id,
           categories.name AS category_name,
           items.status,
+          items.location,
           items.note,
           loans.id AS current_loan_id,
           users.name AS borrower_name,
@@ -171,8 +186,8 @@ router.post('/', requireLogin, requireAdmin, (req, res, next) => {
     }
 
     const result = db
-      .prepare('INSERT INTO items (code, name, category_id, note) VALUES (?, ?, ?, ?)')
-      .run(value.code, value.name, value.category_id, value.note);
+      .prepare('INSERT INTO items (code, name, category_id, location, note) VALUES (?, ?, ?, ?, ?)')
+      .run(value.code, value.name, value.category_id, value.location, value.note);
 
     const created = db
       .prepare(`
@@ -183,6 +198,7 @@ router.post('/', requireLogin, requireAdmin, (req, res, next) => {
           items.category_id,
           categories.name AS category_name,
           items.status,
+          items.location,
           items.note
         FROM items
         JOIN categories ON items.category_id = categories.id
@@ -238,9 +254,10 @@ router.put('/:id', requireLogin, requireAdmin, (req, res, next) => {
       });
     }
 
-    db.prepare('UPDATE items SET name = ?, category_id = ?, note = ? WHERE id = ?').run(
+    db.prepare('UPDATE items SET name = ?, category_id = ?, location = ?, note = ? WHERE id = ?').run(
       value.name,
       value.category_id,
+      value.location,
       value.note,
       id
     );
@@ -254,6 +271,7 @@ router.put('/:id', requireLogin, requireAdmin, (req, res, next) => {
           items.category_id,
           categories.name AS category_name,
           items.status,
+          items.location,
           items.note
         FROM items
         JOIN categories ON items.category_id = categories.id
