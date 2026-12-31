@@ -73,4 +73,37 @@ router.post('/logout', (req, res, next) => {
   });
 });
 
+// GET /api/auth/me（基本設計書 3章・詳細設計書 2章・5章）
+router.get('/me', (req, res, next) => {
+  try {
+    const userId = req.session?.userId;
+    if (!userId) {
+      return res.status(401).json({
+        error: {
+          code: 'UNAUTHORIZED',
+          message: 'ログインしてください',
+        },
+      });
+    }
+
+    // password_hash は取得・返却しない
+    const user = db
+      .prepare('SELECT id, name, email, department, role FROM users WHERE id = ?')
+      .get(userId);
+
+    if (!user) {
+      return res.status(401).json({
+        error: {
+          code: 'UNAUTHORIZED',
+          message: 'ログインしてください',
+        },
+      });
+    }
+
+    res.status(200).json(user);
+  } catch (err) {
+    next(err);
+  }
+});
+
 export default router;
