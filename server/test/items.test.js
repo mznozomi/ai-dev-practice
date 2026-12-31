@@ -4,6 +4,14 @@ import assert from 'node:assert/strict';
 let server;
 let baseUrl;
 let db;
+let adminPasswordHash;
+let userPasswordHash;
+let adminCookie;
+
+const ADMIN_EMAIL = 'admin@example.com';
+const ADMIN_PASSWORD = 'test-admin-password';
+const USER_EMAIL = 'user@example.com';
+const USER_PASSWORD = 'test-user-password';
 
 // 各テスト前にインメモリ DB を初期化する
 function resetDatabase() {
@@ -25,6 +33,24 @@ function resetDatabase() {
   insertItem.run('PC-0001', 'ノートPC A', 1, 'available', '初期データ');
   insertItem.run('ETC-0001', '延長コード 100%銅線', 2, 'available', '初期データ');
   insertItem.run('PRJ-0001', '廃棄済みプロジェクター', 2, 'retired', '廃棄済み');
+
+  const insertUser = db.prepare(
+    'INSERT INTO users (name, email, department, role, password_hash) VALUES (?, ?, ?, ?, ?)'
+  );
+  insertUser.run('山田 太郎', ADMIN_EMAIL, '総務部', 'admin', adminPasswordHash);
+  insertUser.run('佐藤 花子', USER_EMAIL, '営業部', 'user', userPasswordHash);
+}
+
+async function loginAs(email, password) {
+  const res = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  assert.equal(res.status, 200);
+  const setCookie = res.headers.get('set-cookie');
+  assert.ok(setCookie, 'Set-Cookie が返ること');
+  return setCookie.split(';')[0];
 }
 
 describe('B-2 備品 API（items.test.js）', () => {
@@ -32,6 +58,10 @@ describe('B-2 備品 API（items.test.js）', () => {
     // import より前に環境変数を設定して、:memory: DB とテスト用シークレットを使わせる
     process.env.DB_PATH = ':memory:';
     process.env.SESSION_SECRET = 'test-session-secret';
+
+    const { hashPassword } = await import('../utils/password.js');
+    adminPasswordHash = await hashPassword(ADMIN_PASSWORD);
+    userPasswordHash = await hashPassword(USER_PASSWORD);
 
     const dbModule = await import('../db.js');
     db = dbModule.default;
@@ -50,15 +80,19 @@ describe('B-2 備品 API（items.test.js）', () => {
     db.close();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     resetDatabase();
+    adminCookie = await loginAs(ADMIN_EMAIL, ADMIN_PASSWORD);
   });
 
   // No.1 POST /api/items 正常系：必須項目をすべて指定
   it('No.1 POST /api/items: 必須項目をすべて指定すると 201 で登録される', async () => {
     const res = await fetch(`${baseUrl}/api/items`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: adminCookie,
+      },
       body: JSON.stringify({
         code: 'PC-0002',
         name: 'ノートPC B',
@@ -79,7 +113,10 @@ describe('B-2 備品 API（items.test.js）', () => {
   it('No.2 POST /api/items: name が空のときは 400 と所定のメッセージが返る', async () => {
     const res = await fetch(`${baseUrl}/api/items`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: adminCookie,
+      },
       body: JSON.stringify({
         code: 'PC-0003',
         name: '   ',
@@ -103,7 +140,10 @@ describe('B-2 備品 API（items.test.js）', () => {
     const name50 = 'あ'.repeat(50);
     const res = await fetch(`${baseUrl}/api/items`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: adminCookie,
+      },
       body: JSON.stringify({
         code: 'PC-0004',
         name: name50,
@@ -121,7 +161,10 @@ describe('B-2 備品 API（items.test.js）', () => {
     const name51 = 'あ'.repeat(51);
     const res = await fetch(`${baseUrl}/api/items`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: adminCookie,
+      },
       body: JSON.stringify({
         code: 'PC-0005',
         name: name51,
@@ -143,7 +186,10 @@ describe('B-2 備品 API（items.test.js）', () => {
   it('No.5 POST /api/items: 同じ code のときは 409 が返る', async () => {
     const res = await fetch(`${baseUrl}/api/items`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: adminCookie,
+      },
       body: JSON.stringify({
         code: 'PC-0001',
         name: '重複テスト備品',
@@ -160,12 +206,72 @@ describe('B-2 備品 API（items.test.js）', () => {
   // No.6 GET /api/items 異常系：keyword に ' OR '1'='1
   it("No.6 GET /api/items: keyword に ' OR '1'='1 を渡しても全件が返らない", async () => {
     const res = await fetch(
-      `${baseUrl}/api/items?keyword=${encodeURIComponent("' OR '1'='1")}`
+      `${baseUrl}/api/items?keyword=${encodeURIComponent("' OR '1'='1")}`,
+      { headers: { Cookie: adminCookie } }
     );
 
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.total, 0);
     assert.deepEqual(data.items, []);
+  });
+
+  // D-1 権限チェック（POST /api/items）
+  it('D-1 POST /api/items: 未ログインで呼ぶと 401 が返る', async () => {
+    const res = await fetch(`${baseUrl}/api/items`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: 'PC-0101',
+        name: '未ログイン登録テスト',
+        category_id: 1,
+      }),
+    });
+
+    assert.equal(res.status, 401);
+    const data = await res.json();
+    assert.equal(data.error.code, 'UNAUTHORIZED');
+    assert.equal(data.error.message, 'ログインしてください');
+  });
+
+  it('D-1 POST /api/items: 一般社員（role: user）で呼ぶと 403 が返る', async () => {
+    const userCookie = await loginAs(USER_EMAIL, USER_PASSWORD);
+    const res = await fetch(`${baseUrl}/api/items`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: userCookie,
+      },
+      body: JSON.stringify({
+        code: 'PC-0102',
+        name: '一般社員登録テスト',
+        category_id: 1,
+      }),
+    });
+
+    assert.equal(res.status, 403);
+    const data = await res.json();
+    assert.equal(data.error.code, 'FORBIDDEN');
+    assert.equal(data.error.message, 'この操作を行う権限がありません');
+  });
+
+  it('D-1 POST /api/items: 管理者（role: admin）で呼ぶと 201 が返る', async () => {
+    const res = await fetch(`${baseUrl}/api/items`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: adminCookie,
+      },
+      body: JSON.stringify({
+        code: 'PC-0103',
+        name: '管理者登録テスト',
+        category_id: 1,
+      }),
+    });
+
+    assert.equal(res.status, 201);
+    const data = await res.json();
+    assert.equal(data.code, 'PC-0103');
+    assert.equal(data.name, '管理者登録テスト');
   });
 });
