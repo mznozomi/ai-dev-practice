@@ -1,6 +1,6 @@
 import { Link, Outlet } from 'react-router-dom';
 
-function Layout({ user = null, onLogout }) {
+function Layout({ user = null, onLogout, loggingOut = false, logoutError = '' }) {
   const isAdmin = user?.role === 'admin';
 
   return (
@@ -33,13 +33,27 @@ function Layout({ user = null, onLogout }) {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <span>{user ? user.name : '未ログイン'}</span>
-          <button type="button" onClick={onLogout} disabled={!onLogout}>
-            ログアウト
+          <button type="button" onClick={onLogout} disabled={!onLogout || loggingOut}>
+            {loggingOut ? 'ログアウト中...' : 'ログアウト'}
           </button>
         </div>
       </header>
 
       <main style={{ padding: '20px' }}>
+        {logoutError && (
+          <div
+            role="alert"
+            style={{
+              padding: '12px 16px',
+              marginBottom: '16px',
+              backgroundColor: '#ffebee',
+              color: '#c62828',
+              borderRadius: '6px',
+            }}
+          >
+            {logoutError}
+          </div>
+        )}
         <Outlet />
       </main>
     </div>

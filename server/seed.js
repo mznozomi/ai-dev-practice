@@ -1,4 +1,5 @@
 import db from './db.js';
+import { hashPassword } from './utils/password.js';
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -33,11 +34,25 @@ const items = [
   { code: 'ETC-0002', name: 'Webカメラ', category_id: 4, status: 'available', note: 'マイク内蔵' },
 ];
 
+const initialPassword = process.env.SEED_INITIAL_PASSWORD;
+if (!initialPassword || initialPassword.trim() === '') {
+  console.error('環境変数 SEED_INITIAL_PASSWORD が設定されていません（.env に設定して npm run seed で実行してください）');
+  process.exit(1);
+}
+
 const users = [
-  { name: '山田 太郎', email: 'admin@example.com', department: '総務部', role: 'admin', password_hash: 'dummy' },
-  { name: '佐藤 花子', email: 'sato@example.com', department: '営業部', role: 'user', password_hash: 'dummy' },
-  { name: '鈴木 一郎', email: 'suzuki@example.com', department: '開発部', role: 'user', password_hash: 'dummy' },
+  { name: '山田 太郎', email: 'admin@example.com', department: '総務部', role: 'admin' },
+  { name: '佐藤 花子', email: 'sato@example.com', department: '営業部', role: 'user' },
+  { name: '鈴木 一郎', email: 'suzuki@example.com', department: '開発部', role: 'user' },
 ];
+
+// 同じ初期パスワードでもユーザーごとに別ソルトでハッシュ化する（トランザクション開始前に完了）
+const usersWithHash = await Promise.all(
+  users.map(async (user) => ({
+    ...user,
+    password_hash: await hashPassword(initialPassword),
+  }))
+);
 
 const loans = [
   // 貸出中（PC-0001：佐藤 花子）
@@ -90,7 +105,7 @@ try {
   const insertUser = db.prepare(
     'INSERT INTO users (name, email, department, role, password_hash) VALUES (?, ?, ?, ?, ?)'
   );
-  for (const user of users) {
+  for (const user of usersWithHash) {
     insertUser.run(user.name, user.email, user.department, user.role, user.password_hash);
   }
 
