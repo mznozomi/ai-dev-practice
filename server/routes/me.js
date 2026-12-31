@@ -1,20 +1,13 @@
 import express from 'express';
 import db from '../db.js';
+import { requireLogin } from '../middleware/auth.js';
 
 const router = express.Router();
 
 // GET /api/me/loans（基本設計書 2章・3章・詳細設計書 2章）
-router.get('/loans', (req, res, next) => {
+router.get('/loans', requireLogin, (req, res, next) => {
   try {
-    const userId = req.session?.userId;
-    if (!userId) {
-      return res.status(401).json({
-        error: {
-          code: 'UNAUTHORIZED',
-          message: 'ログインしてください',
-        },
-      });
-    }
+    const userId = req.session.userId;
 
     const loans = db
       .prepare(`

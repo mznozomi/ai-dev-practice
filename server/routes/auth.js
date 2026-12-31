@@ -1,6 +1,7 @@
 import express from 'express';
 import db from '../db.js';
 import { verifyPassword } from '../utils/password.js';
+import { requireLogin } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -59,7 +60,7 @@ router.post('/login', async (req, res, next) => {
 });
 
 // POST /api/auth/logout（基本設計書 3章）
-router.post('/logout', (req, res, next) => {
+router.post('/logout', requireLogin, (req, res, next) => {
   req.session.destroy((err) => {
     if (err) {
       return next(err);
@@ -74,17 +75,9 @@ router.post('/logout', (req, res, next) => {
 });
 
 // GET /api/auth/me（基本設計書 3章・詳細設計書 2章・5章）
-router.get('/me', (req, res, next) => {
+router.get('/me', requireLogin, (req, res, next) => {
   try {
-    const userId = req.session?.userId;
-    if (!userId) {
-      return res.status(401).json({
-        error: {
-          code: 'UNAUTHORIZED',
-          message: 'ログインしてください',
-        },
-      });
-    }
+    const userId = req.session.userId;
 
     // password_hash は取得・返却しない
     const user = db
