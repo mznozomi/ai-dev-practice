@@ -6,6 +6,7 @@ import categoriesRouter from './routes/categories.js';
 import itemsRouter from './routes/items.js';
 import usersRouter from './routes/users.js';
 import loansRouter from './routes/loans.js';
+import authRouter from './routes/auth.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 const sessionSecret = process.env.SESSION_SECRET;
@@ -37,6 +38,9 @@ app.use(
 app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'ok' });
 });
+
+// 認証 API（基本設計書 3章）
+app.use('/api/auth', authRouter);
 
 // カテゴリ API（基本設計書 3章）
 app.use('/api/categories', categoriesRouter);
