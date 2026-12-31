@@ -4,6 +4,8 @@ import express from 'express';
 import session from 'express-session';
 import categoriesRouter from './routes/categories.js';
 import itemsRouter from './routes/items.js';
+import usersRouter from './routes/users.js';
+import loansRouter from './routes/loans.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 const sessionSecret = process.env.SESSION_SECRET;
@@ -41,6 +43,12 @@ app.use('/api/categories', categoriesRouter);
 
 // 備品 API（基本設計書 3章）
 app.use('/api/items', itemsRouter);
+
+// 社員 API（基本設計書 3章）
+app.use('/api/users', usersRouter);
+
+// 貸出 API（基本設計書 3章）
+app.use('/api/loans', loansRouter);
 
 // 共通エラーハンドラ（詳細設計書 2章）
 app.use((err, req, res, next) => {
