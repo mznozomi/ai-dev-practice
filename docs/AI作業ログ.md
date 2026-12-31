@@ -186,3 +186,39 @@
 - 自分で確認したこと：`useParams()` の `id` 有無（`isEdit`）で登録・編集を切り替え、`Promise.all` で `GET /api/categories` と `GET /api/items/:id` を並列取得して初期値を設定すること、`code` 入力欄を `disabled={isEdit}` で変更不可にし、`PUT /api/items/:id` では `name`・`category_id`・`note` のみ送信すること、`404` 時の表示と成功時の `/items/${id}` 遷移、`400`・`403`・`409`・通信エラー時の表示が揃っていること
 - 採用／修正／不採用：採用
 - 学んだこと：登録と編集でフォームコンポーネントを共用すると、入力項目やエラー表示の実装を二重管理せずに済む。初期データの並列取得には `Promise.all` を使い、アンマウント後の state 更新は `active` フラグで防ぐ
+
+
+### C-1 社員一覧API（GET /api/users）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 2章・3章、server/routes/categories.js、server/index.js
+- プロンプト（要約）：貸出画面で借りる社員を選ぶため、`password_hash` を除いて社員一覧を `200` で返す `GET /api/users` を実装
+- 自分で確認したこと：`server/routes/users.js` の作成と `server/index.js` への登録、`SELECT id, name, email, department, role FROM users ORDER BY id ASC` で `password_hash` を含めないこと、`200` 応答と `db.prepare` 使用（インメモリ DB 検証・`npm test` 6/6 成功）
+- 採用／修正／不採用：採用
+- 学んだこと：貸出選択用の一覧 API でも `password_hash` は最初から `SELECT` に含めない。管理者限定の権限制御は後続の認証フェーズでミドルウェア適用が必要
+
+### C-1 貸出API（POST /api/loans）
+- 渡したコンテキスト：PROJECT_RULES.md、詳細設計書 1章・2章・3章、docs/C-1_ロジック整理.md、server/index.js
+- プロンプト（要約）：入力チェック・日本時間での `due_date` 範囲判定（翌日〜14日後）・備品／社員存在チェック・貸出上限3点チェック・トランザクション（`BEGIN` / `COMMIT` / `ROLLBACK`）を備えた `POST /api/loans` を実装
+- 自分で確認したこと：`400`（当日・15日後・`2026-02-30`・不正 ID）、`404`（存在しない備品・社員）、`409`（廃棄済み・貸出中・4点目）、`201`（翌日・14日後・3点目）と `items.status` の `lent` 更新、`lent_at` の日本時間記録、全 SQL でのプレースホルダ（`?`）使用（インメモリ DB 検証・`npm test` 6/6 成功）
+- 採用／修正／不採用：採用
+- 学んだこと：日付範囲のチェックは日本時間基準で計算し、`YYYY-MM-DD` 形式と実在日付の両方を検証する。複数テーブルを更新する処理は `BEGIN` / `COMMIT` / `ROLLBACK` で囲み、失敗時に整合性を保つ
+
+### C-1 返却API（POST /api/loans/:id/return）
+- 渡したコンテキスト：PROJECT_RULES.md、詳細設計書 2章・3章、docs/C-1_ロジック整理.md、server/routes/loans.js
+- プロンプト（要約）：存在チェック・返却済みチェック・トランザクション（`BEGIN` / `COMMIT` / `ROLLBACK`）で `returned_at` と `items.status` を更新する `POST /api/loans/:id/return` を実装
+- 自分で確認したこと：不正 ID・存在しない ID で `404`、返却済みで `409`（`この貸出はすでに返却されています`）、正常時 `200` で日本時間の `returned_at` 記録と `items.status` の `available` 更新、全 SQL でのプレースホルダ（`?`）使用（インメモリ DB 検証・`npm test` 6/6 成功）
+- 採用／修正／不採用：採用
+- 学んだこと：返却処理も `returned_at IS NULL` を条件に含めた `UPDATE` とトランザクションを組み合わせることで、二重返却や更新途中の不整合を防げる
+
+### C-1 備品詳細画面の貸出・返却機能（client/src/pages/ItemDetailPage.jsx）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 4章、詳細設計書 2章、client/src/pages/ItemDetailPage.jsx
+- プロンプト（要約）：備品詳細画面に、`GET /api/users` で社員を選んで `POST /api/loans` を呼ぶ「貸し出す」ボタンと、`POST /api/loans/:id/return` を呼ぶ「返却する」ボタンを追加し、詳細設計書 2章のエラー表示に対応
+- 自分で確認したこと：貸出可（`available`）時に貸出フォーム・貸出中（`lent`）時に返却ボタン（確認ダイアログ付き）を表示、`400` は項目下赤字で入力値保持、`401` は `/login` 遷移、`403`/`404`/`409`/通信エラー時も詳細画面が真っ白にならないこと、`submitting` による二重送信防止、`client` の `npm run build` 成功
+- 採用／修正／不採用：採用
+- 学んだこと：貸出・返却のような操作失敗時も `item` 表示を残したまま上部アラートや項目エラーを出すことで、利用者が画面を失わずに対処できる
+
+### C-1 貸出・返却APIテスト（server/test/loans.test.js）
+- 渡したコンテキスト：docs/C-1_テストケース一覧.md、PROJECT_RULES.md、server/test/items.test.js
+- プロンプト（要約）：`supertest` を使わず `app.listen(0)` + `fetch` + `:memory:` DB で全11ケースを実装し、ロールバック確認では `items` の `UPDATE` を失敗させるトリガーを作って `finally` で必ず `DROP TRIGGER` する
+- 自分で確認したこと：`npm test` で 17/17 成功（`items.test.js` 6件 + `loans.test.js` 11件）。No.11 のロールバックテストで `500 INTERNAL_ERROR` が返り、`loans` 件数が増えず `items.status` が `available` のままであること、`finally` で `DROP TRIGGER IF EXISTS fail_item_update;` が実行されること
+- 採用／修正／不採用：採用
+- 学んだこと：SQLite の `BEFORE UPDATE` トリガーで意図的に例外を起こすと、トランザクションのロールバックが正しく機能しているかを自動テストで確実に検証できる
