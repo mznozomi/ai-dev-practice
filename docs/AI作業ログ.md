@@ -293,3 +293,53 @@
 - 自分で確認したこと：権限チェックを外さずに `npm test` が 28/28 成功（`auth.test.js` 4件 + `items.test.js` 9件 + `loans.test.js` 11件 + `password.test.js` 4件）
 - 採用／修正／不採用：採用
 - 学んだこと：認証導入で既存テストが `401` になったら権限チェックを外すのではなく、テスト側で正規にログインして Cookie を引き回す。`password_hash` のような機密カラムの非含有も自動テストにしておくと回帰を防げる
+
+
+### セキュリティレビュー・改善対応（docs/コードレビュー記録.md）
+- 渡したコンテキスト：PROJECT_RULES.md、server/ 配下コード一式、.gitignore、docs/コードレビュー記録.md
+- プロンプト（要約）：SQL インジェクション・認証・認可・秘密情報の観点で行番号付きセキュリティレビューを行い、判定を踏まえて安全に対処できる指摘を修正
+- 自分で確認したこと：重大（高リスク）の脆弱性は検出なし。判定が「正しい」の指摘のうち、`.gitignore` への `.env.*`（`!.env.example`・`!.env.test`）追加と、`server/routes/auth.js` でのユーザー不在時ダミーハッシュ照合（タイミング差緩和）を反映し、`npm test` が 28/28 成功することを確認。`SESSION_SECRET` 長さチェックは既存 `.env.test`・テスト値との影響を踏まえ見送り
+- 採用／修正／不採用：修正して採用（判定を踏まえて2件を修正）
+- 学んだこと：AI のレビュー指摘はそのまま鵜呑みにせず設計書や演習範囲と照合して取捨選択し、既存テスト・環境に与える影響も確認してから修正する
+
+### CR-01 影響範囲調査（docs/変更設計書.md）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書、詳細設計書、docs/変更設計書.md、server/・client/ 配下コード
+- プロンプト（要約）：備品に「保管場所」（`location`：0〜50文字・任意・全画面表示・検索対象）を追加する仕様変更の影響範囲（テーブル・API・画面・テスト・設計書）を表形式で調査して記録
+- 自分で確認したこと：自分の調査内容を残したまま、既存 DB 用 `ALTER TABLE`・`seed.js`・設計書各章（基本設計書 2章・3章、詳細設計書 1章・4章）の更新箇所・行番号が実コードと一致していること
+- 採用／修正／不採用：採用
+- 学んだこと：仕様変更は実装前にテーブル・API・画面・テスト・設計書を横断で表に整理すると、既存 DB のマイグレーションや検索条件の漏れを防げる
+
+### CR-01 DB カラム追加・マイグレーション（server/db.js）
+- 渡したコンテキスト：PROJECT_RULES.md、docs/変更設計書.md、server/db.js
+- プロンプト（要約）：`CREATE TABLE IF NOT EXISTS items` に `location TEXT` を追加し、起動時に `PRAGMA table_info(items)` で存在確認して未存在時のみ `ALTER TABLE items ADD COLUMN location TEXT` を実行
+- 自分で確認したこと：旧スキーマ＋既存データ入り一時 DB で2回読み込みを実行し、1回目で `location` が追加され既存データが保持（`location: null`）されること、2回目もエラーなく冪等に動くこと、`npm test` が 28/28 成功すること
+- 採用／修正／不採用：採用
+- 学んだこと：`CREATE TABLE IF NOT EXISTS` だけでは既存 DB に列が増えないため、`PRAGMA table_info` と `ALTER TABLE` を組み合わせるとデータを消さずに安全にスキーマを更新できる
+
+### CR-01 備品 API 対応（server/routes/items.js）
+- 渡したコンテキスト：PROJECT_RULES.md、docs/変更設計書.md、server/routes/items.js
+- プロンプト（要約）：`GET /api/items`（`SELECT` と `keyword` 検索対象に `location` 追加）・`GET /api/items/:id`・`POST /api/items`・`PUT /api/items/:id` に `location` を追加し、任意・0〜50文字（超過は `400`「保管場所は50文字以内で入力してください」・未指定／空文字は `null`）の入力チェックを実装
+- 自分で確認したこと：インメモリ DB で登録（指定あり・50文字 `201`・51文字 `400`・空文字 `null`）、検索（部分一致・`%`・`_` の `ESCAPE` 検索）、詳細、更新（変更・51文字 `400`・空文字クリア）、全 SQL でのプレースホルダ（`?`）使用を確認
+- 採用／修正／不採用：採用
+- 学んだこと：検索対象列を増やす場合も `escapeLike` とプレースホルダ（`?`）の組をそのまま増やすことで、安全性を維持したまま仕様拡張できる
+
+### CR-01 備品画面対応（ItemsPage.jsx・ItemDetailPage.jsx・ItemFormPage.jsx）
+- 渡したコンテキスト：docs/変更設計書.md、ItemsPage.jsx、ItemDetailPage.jsx、ItemFormPage.jsx
+- プロンプト（要約）：一覧画面に保管場所列・検索ヒント、詳細画面に保管場所表示、登録・編集画面に保管場所入力欄（任意・50文字以内・エラー時は項目下赤字表示かつ入力値保持）を追加
+- 自分で確認したこと：3画面すべての表示・入力・`fieldErrors.location` の赤字表示・`POST`/`PUT` payload への `location` 追加、および `client` の `npm run build` 成功（エラー・警告なし）
+- 採用／修正／不採用：採用
+- 学んだこと：登録・編集で共通コンポーネント（`ItemFormPage.jsx`）にしていたため、項目追加時も1ファイルの修正で両画面に対応できた
+
+### CR-01 サンプルデータ対応（server/seed.js）
+- 渡したコンテキスト：docs/変更設計書.md、server/seed.js
+- プロンプト（要約）：`items` の各サンプルデータと `INSERT` 文に `location` を追加し、一部を `null` にして任意項目であることを確認可能にする（他のテーブルは維持）
+- 自分で確認したこと：一時 DB への投入で `categories`: 4件・`items`: 8件（うち `location: null` 2件：`PRJ-0002`・`ETC-0002`）・`users`: 3件・`loans`: 3件となることを確認
+- 採用／修正／不採用：採用
+- 学んだこと：サンプルデータに値あり・`null` の両方を混ぜておくと、任意項目の表示確認や検索確認をすぐに行える
+
+### CR-01 テスト追加（server/test/items.test.js）
+- 渡したコンテキスト：docs/変更設計書.md、server/test/items.test.js
+- プロンプト（要約）：`location` の登録（指定あり・省略・50文字・51文字 `400`）・更新・キーワード検索のテスト6件を追加
+- 自分で確認したこと：`npm test` で 34/34 成功（`auth.test.js` 4件 + `items.test.js` 15件 + `loans.test.js` 11件 + `password.test.js` 4件）
+- 採用／修正／不採用：採用
+- 学んだこと：仕様変更時も正常系・省略（任意項目）・境界値（50／51文字）・更新・検索をまとめてテストに追加すると既存機能を含めた回帰確認が確実にできる
