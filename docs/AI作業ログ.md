@@ -222,3 +222,74 @@
 - 自分で確認したこと：`npm test` で 17/17 成功（`items.test.js` 6件 + `loans.test.js` 11件）。No.11 のロールバックテストで `500 INTERNAL_ERROR` が返り、`loans` 件数が増えず `items.status` が `available` のままであること、`finally` で `DROP TRIGGER IF EXISTS fail_item_update;` が実行されること
 - 採用／修正／不採用：採用
 - 学んだこと：SQLite の `BEFORE UPDATE` トリガーで意図的に例外を起こすと、トランザクションのロールバックが正しく機能しているかを自動テストで確実に検証できる
+
+
+### D-1 パスワードハッシュ・照合関数（server/utils/password.js）
+- 渡したコンテキスト：PROJECT_RULES.md、詳細設計書 5章
+- プロンプト（要約）：`node:crypto` の `scrypt`（ソルト16バイト・鍵長64バイト、`scrypt$<ソルト16進>$<ハッシュ16進>`）と `timingSafeEqual` を使い、`hashPassword` と `verifyPassword` を実装
+- 自分で確認したこと：`bcrypt` 不使用、保存形式が `^scrypt\$[0-9a-f]{32}\$[0-9a-f]{128}$` に一致すること、同じパスワードで毎回異なるハッシュが生成されること、正誤判定と不正形式（`'dummy'`・`null`）で例外を出さず `false` を返すこと
+- 採用／修正／不採用：採用
+- 学んだこと：`timingSafeEqual` はバッファ長が異なると例外になるため、事前に形式・文字長・バイト長を確認してから比較する
+
+### D-1 パスワード関数単体テスト（server/test/password.test.js）
+- 渡したコンテキスト：PROJECT_RULES.md、server/utils/password.js
+- プロンプト（要約）：`node:test` で形式・正しいパスワード（`true`）・誤ったパスワード（`false`）・2回ハッシュ化で異なる結果になることを検証する単体テストを作成
+- 自分で確認したこと：`npm test` で `password.test.js` 4件を含め 21/21 成功
+- 採用／修正／不採用：採用
+- 学んだこと：暗号・認証関数はランダムソルトにより出力が毎回変わるため、完全一致ではなく形式検証と `verifyPassword` での往復検証でテストする
+
+### D-1 サンプルデータのハッシュ化対応（server/seed.js・server/package.json）
+- 渡したコンテキスト：server/utils/password.js、server/seed.js、server/package.json、サンプルデータ・結合テスト・書式.txt
+- プロンプト（要約）：`seed.js` の `users` の `password_hash` を `hashPassword` によるハッシュに更新（初期パスワードは `.env` の `SEED_INITIAL_PASSWORD` から取得）し、`package.json` に `"seed"` スクリプトを追加
+- 自分で確認したこと：設計書の「値はリポジトリに書かない」に従い、仮パスワードのハードコードを避けて `.env` 方式を維持。未設定時は終了コード `1` で停止し、設定時は3名とも別ソルトの `scrypt$` ハッシュが入り `verifyPassword` がすべて `true` になることを一時 DB で確認（`categories`・`items`・`loans` は維持）
+- 採用／修正／不採用：採用（設計書と照合して `.env` 方式を維持）
+- 学んだこと：初期パスワードをコードに直接書かず環境変数から読むことで、リポジトリへの秘密情報混入を防げる
+
+### D-1 認証API（POST /api/auth/login・logout、GET /api/auth/me）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 3章、詳細設計書 2章・5章、server/utils/password.js、server/index.js
+- プロンプト（要約）：`login`（統一 `401`・`verifyPassword`・`req.session.regenerate` で `userId` と `role` 保存・`password_hash` 除外）・`logout`（セッション破棄・`204`）・`me`（未ログイン `401`・`password_hash` 除外）を実装
+- 自分で確認したこと：存在しないメール／誤ったパスワード／空入力で同一の `401` 応答（`メールアドレスまたはパスワードが正しくありません`）、ログイン時 `Set-Cookie`（`HttpOnly`・`SameSite=Lax`）、ログアウト時 `204` と Cookie クリア、ログイン中 `GET /api/auth/me` が `200` で `password_hash` なし、ログアウト後は `401` になることを確認
+- 採用／修正／不採用：採用
+- 学んだこと：セッション固定攻撃対策としてログイン成功時に `req.session.regenerate` を呼び、失敗理由はメール存在有無を悟らせない統一メッセージにする
+
+### D-1 自分の貸出中一覧API（GET /api/me/loans）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 2章・3章、server/index.js
+- プロンプト（要約）：ログイン中ユーザーの貸出中（`returned_at IS NULL`）一覧を `200` で返す `GET /api/me/loans` を実装（未ログインは `401`）
+- 自分で確認したこと：未ログインで `401`、ログイン中は本人の貸出中レコードのみ `200` で返り、返却済みや他人の貸出が除外されること、プレースホルダ（`?`）使用を確認
+- 採用／修正／不採用：採用
+- 学んだこと：自分専用の情報取得 API はクエリパラメータで `user_id` を受け取らず、必ずサーバー側のセッション（`req.session.userId`）から対象を特定する
+
+### D-1 認証・権限ミドルウェア（requireLogin・requireAdmin）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 3章、詳細設計書 2章・5章、server/routes/*
+- プロンプト（要約）：`requireLogin`（未ログイン `401`）・`requireAdmin`（管理者以外 `403`）を作成し、基本設計書 3章の権限どおり全 API に適用（`login`・`health` は除外）
+- 自分で確認したこと：インメモリ DB で全13ルートに対して未ログイン／一般社員／管理者の3パターンを検証し、ログイン不要（`health`）は `200`、「全員」API は未ログイン `401`・ログイン済通過、「管理者」API は未ログイン `401`・一般社員 `403`・管理者通過であることを確認
+- 採用／修正／不採用：採用
+- 学んだこと：`requireLogin` の後に `requireAdmin` を並べることで、未ログイン（`401`）と権限不足（`403`）を明確に区別できる。権限制御の本質は API 側での拒否
+
+### D-1 ログイン画面（client/src/pages/LoginPage.jsx）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 4章、詳細設計書 2章、client/src/App.jsx
+- プロンプト（要約）：`/login` にメールアドレス・パスワードフォームを表示し、`POST /api/auth/login` を呼び出すログイン画面を実装
+- 自分で確認したこと：`noValidate` により統一エラーメッセージ（`メールアドレスまたはパスワードが正しくありません`）を表示すること、通信エラー等でもフォームが残り真っ白にならないこと、成功時に `/items` へ遷移すること、`client` の `npm run build` 成功
+- 採用／修正／不採用：採用
+- 学んだこと：ログイン失敗時も画面側に「メールが存在しません」といった独自文言を出さず、サーバーの統一メッセージをそのまま表示する
+
+### D-1 共通ヘッダー・認証連携・管理者ガード（Layout.jsx・App.jsx）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 4章、client/src/components/Layout.jsx、client/src/App.jsx
+- プロンプト（要約）：ログイン中の社員名表示・ログアウトボタン（`POST /api/auth/logout`）・未ログイン時の `/login` 遷移・管理者のみ「備品登録」メニュー表示を実装
+- 自分で確認したこと：初期表示で `GET /api/auth/me` を呼んで `user` を取得し、`401` 時は `/login` へ遷移、通信エラー時は再試行ボタン付きアラートを表示すること、`ItemDetailPage` に `user` を渡し、管理者専用ルート（`/items/new`・`/items/:id/edit`）を `RequireAdmin` で保護していること、`client` の `npm run build` 成功
+- 採用／修正／不採用：採用
+- 学んだこと：起動時の `auth/me` が通信エラーになった場合は未ログイン扱いにしてリダイレクトせず、エラー画面と再試行手段を出すと利用者が状況を理解できる
+
+### D-1 マイページ（client/src/pages/MyPage.jsx）
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 4章、client/src/App.jsx
+- プロンプト（要約）：`/mypage` で `GET /api/me/loans` を呼び、自分が借りている備品と返却予定日を表示（未ログインは `/login` へ遷移）
+- 自分で確認したこと：備品コード・備品名リンク・カテゴリ・貸出日時・返却予定日の表示、0件時メッセージ、`401` 時の `/login` 遷移、エラー時に真っ白にならない表示、`active` フラグによるクリーンアップ、`client` の `npm run build` 成功
+- 採用／修正／不採用：採用
+- 学んだこと：認証レイアウト側のガードだけでなく、各ページの API 呼び出しでも `401` 時に `/login` へ遷移させることでセッション切れにも安全に対応できる
+
+### D-1 認証対応テスト更新・権限テスト・漏えい防止テスト
+- 渡したコンテキスト：PROJECT_RULES.md、基本設計書 3章、server/test/items.test.js、server/test/loans.test.js
+- プロンプト（要約）：既存テスト（`items.test.js`・`loans.test.js`）に管理者ログイン Cookie を付与して期待結果を変えずに通し、`POST /api/items` の権限テスト（`401`／`403`／`201`）および `GET /api/users`・`GET /api/auth/me`・`POST /api/auth/login` の `password_hash` 非含有テスト（`auth.test.js`）を追加
+- 自分で確認したこと：権限チェックを外さずに `npm test` が 28/28 成功（`auth.test.js` 4件 + `items.test.js` 9件 + `loans.test.js` 11件 + `password.test.js` 4件）
+- 採用／修正／不採用：採用
+- 学んだこと：認証導入で既存テストが `401` になったら権限チェックを外すのではなく、テスト側で正規にログインして Cookie を引き回す。`password_hash` のような機密カラムの非含有も自動テストにしておくと回帰を防げる
