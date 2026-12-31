@@ -274,4 +274,146 @@ describe('B-2 備品 API（items.test.js）', () => {
     assert.equal(data.code, 'PC-0103');
     assert.equal(data.name, '管理者登録テスト');
   });
+
+  // CR-01 保管場所（location）のテスト
+  it('CR-01 POST /api/items: location を指定して 201 で登録される', async () => {
+    const res = await fetch(`${baseUrl}/api/items`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: adminCookie,
+      },
+      body: JSON.stringify({
+        code: 'PC-0201',
+        name: '保管場所テスト備品',
+        category_id: 1,
+        location: '本社3F キャビネットA',
+      }),
+    });
+
+    assert.equal(res.status, 201);
+    const data = await res.json();
+    assert.equal(data.location, '本社3F キャビネットA');
+  });
+
+  it('CR-01 POST /api/items: location を省略しても 201 で登録され null になる', async () => {
+    const res = await fetch(`${baseUrl}/api/items`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: adminCookie,
+      },
+      body: JSON.stringify({
+        code: 'PC-0202',
+        name: '保管場所省略備品',
+        category_id: 1,
+      }),
+    });
+
+    assert.equal(res.status, 201);
+    const data = await res.json();
+    assert.equal(data.location, null);
+  });
+
+  it('CR-01 POST /api/items: location が50文字のときは 201 で登録される', async () => {
+    const location50 = '場'.repeat(50);
+    const res = await fetch(`${baseUrl}/api/items`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: adminCookie,
+      },
+      body: JSON.stringify({
+        code: 'PC-0203',
+        name: '保管場所50文字備品',
+        category_id: 1,
+        location: location50,
+      }),
+    });
+
+    assert.equal(res.status, 201);
+    const data = await res.json();
+    assert.equal(data.location, location50);
+  });
+
+  it('CR-01 POST /api/items: location が51文字のときは 400 が返る', async () => {
+    const location51 = '場'.repeat(51);
+    const res = await fetch(`${baseUrl}/api/items`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: adminCookie,
+      },
+      body: JSON.stringify({
+        code: 'PC-0204',
+        name: '保管場所51文字備品',
+        category_id: 1,
+        location: location51,
+      }),
+    });
+
+    assert.equal(res.status, 400);
+    const data = await res.json();
+    assert.equal(data.error.code, 'VALIDATION_ERROR');
+    assert.ok(
+      data.error.details.some(
+        (d) =>
+          d.field === 'location' &&
+          d.message === '保管場所は50文字以内で入力してください'
+      )
+    );
+  });
+
+  it('CR-01 PUT /api/items/:id: 更新で location を変更できる', async () => {
+    const res = await fetch(`${baseUrl}/api/items/1`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: adminCookie,
+      },
+      body: JSON.stringify({
+        name: 'ノートPC A',
+        category_id: 1,
+        location: '本社5F 倉庫棚B',
+      }),
+    });
+
+    assert.equal(res.status, 200);
+    const updated = await res.json();
+    assert.equal(updated.location, '本社5F 倉庫棚B');
+
+    const detailRes = await fetch(`${baseUrl}/api/items/1`, {
+      headers: { Cookie: adminCookie },
+    });
+    assert.equal(detailRes.status, 200);
+    const detail = await detailRes.json();
+    assert.equal(detail.location, '本社5F 倉庫棚B');
+  });
+
+  it('CR-01 GET /api/items: location がキーワード検索の対象になっている', async () => {
+    const createRes = await fetch(`${baseUrl}/api/items`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: adminCookie,
+      },
+      body: JSON.stringify({
+        code: 'PC-0205',
+        name: '検索確認用備品',
+        category_id: 1,
+        location: '別館4F 保管室99',
+      }),
+    });
+    assert.equal(createRes.status, 201);
+
+    const searchRes = await fetch(
+      `${baseUrl}/api/items?keyword=${encodeURIComponent('保管室99')}`,
+      { headers: { Cookie: adminCookie } }
+    );
+    assert.equal(searchRes.status, 200);
+    const data = await searchRes.json();
+    assert.equal(data.total, 1);
+    assert.equal(data.items[0].code, 'PC-0205');
+    assert.equal(data.items[0].location, '別館4F 保管室99');
+  });
 });
