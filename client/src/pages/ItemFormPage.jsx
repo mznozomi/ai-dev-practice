@@ -16,6 +16,7 @@ function ItemFormPage() {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [categoryId, setCategoryId] = useState('');
+  const [location, setLocation] = useState('');
   const [note, setNote] = useState('');
 
   const [errorMessage, setErrorMessage] = useState('');
@@ -33,6 +34,7 @@ function ItemFormPage() {
       setCode('');
       setName('');
       setCategoryId('');
+      setLocation('');
       setNote('');
 
       try {
@@ -51,6 +53,7 @@ function ItemFormPage() {
               ? String(itemData.category_id)
               : ''
           );
+          setLocation(itemData?.location || '');
           setNote(itemData?.note || '');
         } else {
           const categoriesData = await apiRequest('/api/categories');
@@ -99,6 +102,7 @@ function ItemFormPage() {
       const payload = {
         name,
         category_id: categoryId === '' ? '' : Number(categoryId),
+        location,
         note,
       };
 
@@ -260,6 +264,25 @@ function ItemFormPage() {
           {fieldErrors.category_id && (
             <p style={{ color: '#c62828', margin: '4px 0 0 0', fontSize: '14px' }}>
               {fieldErrors.category_id}
+            </p>
+          )}
+        </div>
+
+        <div style={{ marginBottom: '16px' }}>
+          <label htmlFor="item-location" style={{ display: 'block', fontWeight: 'bold', marginBottom: '4px' }}>
+            保管場所（任意・50文字以内）
+          </label>
+          <input
+            id="item-location"
+            type="text"
+            value={location}
+            onChange={(e) => setLocation(e.target.value)}
+            placeholder="例：3F 会議室棚A"
+            style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }}
+          />
+          {fieldErrors.location && (
+            <p style={{ color: '#c62828', margin: '4px 0 0 0', fontSize: '14px' }}>
+              {fieldErrors.location}
             </p>
           )}
         </div>

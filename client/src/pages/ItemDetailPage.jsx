@@ -279,6 +279,9 @@ function ItemDetailPage({ user = null }) {
             <dt style={{ fontWeight: 'bold' }}>状態</dt>
             <dd style={{ margin: 0 }}>{STATUS_LABELS[item.status] || item.status}</dd>
 
+            <dt style={{ fontWeight: 'bold' }}>保管場所</dt>
+            <dd style={{ margin: 0 }}>{item.location || '—'}</dd>
+
             <dt style={{ fontWeight: 'bold' }}>備考</dt>
             <dd style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{item.note || '—'}</dd>
 
