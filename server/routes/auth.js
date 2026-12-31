@@ -58,4 +58,19 @@ router.post('/login', async (req, res, next) => {
   }
 });
 
+// POST /api/auth/logout（基本設計書 3章）
+router.post('/logout', (req, res, next) => {
+  req.session.destroy((err) => {
+    if (err) {
+      return next(err);
+    }
+
+    res.clearCookie('connect.sid', {
+      httpOnly: true,
+      sameSite: 'lax',
+    });
+    res.status(204).send();
+  });
+});
+
 export default router;
